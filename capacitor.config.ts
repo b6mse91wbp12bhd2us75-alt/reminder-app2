@@ -9,6 +9,10 @@ const config = {
     LocalNotifications: {
       iconColor: '#10B981',
     },
+    SystemBars: {
+      insetsHandling: 'disable',
+      style: 'DARK',
+    },
   },
 };
 
