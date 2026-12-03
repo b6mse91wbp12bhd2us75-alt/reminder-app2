@@ -1,13 +1,14 @@
 import React from 'react';
 import { ReminderItem } from '../types/reminder';
 import { getJapaneseDayOfWeek, getScheduleCategory } from '../utils/dateUtils';
-import { Edit3, Check, Calendar, Bell, Repeat, FileText, Send, CheckCircle2, RefreshCw, XCircle, ExternalLink } from 'lucide-react';
+import { Edit3, Check, Calendar, Bell, Repeat, FileText, RefreshCw, XCircle, Copy, Trash2, CheckCircle2 } from 'lucide-react';
 
 interface ReminderCardProps {
   reminder?: ReminderItem;
   item?: ReminderItem;
   category?: 'past' | 'today' | 'future';
   onEdit: (reminder: ReminderItem) => void;
+  onDuplicate?: (reminder: ReminderItem) => void;
   onComplete: (reminder: ReminderItem) => void;
   onPushToCalendar?: (reminder: ReminderItem) => void;
   onExportToCalendar?: (reminder: ReminderItem) => void;
@@ -25,10 +26,12 @@ export const ReminderCard: React.FC<ReminderCardProps> = ({
   item: propItem,
   category: propCategory,
   onEdit,
+  onDuplicate,
   onComplete,
   onPushToCalendar,
   onExportToCalendar,
   onUnlinkCalendar,
+  onDelete,
   isPushingCalendar = false,
   isPushing = false,
   isSelectionMode = false,
@@ -77,107 +80,146 @@ export const ReminderCard: React.FC<ReminderCardProps> = ({
               type="checkbox"
               checked={isSelected}
               onChange={() => onToggleSelect && onToggleSelect(reminder)}
-              className="w-5 h-5 rounded border-gray-500 text-blue-600 focus:ring-blue-500 cursor-pointer"
+              className="w-5 h-5 rounded-md text-blue-600 focus:ring-blue-500 bg-gray-700 border-gray-400 cursor-pointer"
             />
           </div>
         )}
 
-        {/* Main Content Area */}
+        {/* Left Information Section */}
         <div className="flex-1 min-w-0">
-          {/* Top row: Target Time, Day of week, Category badge */}
-          <div className="flex flex-wrap items-center gap-2 mb-2">
-            <div className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-xs font-bold border shadow-xs ${timeColorClass}`}>
-              <Calendar className="w-3.5 h-3.5" />
+          {/* Time & Badges */}
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-2">
+            <span
+              className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-lg text-xs font-bold border ${timeColorClass}`}
+            >
+              <span>⏰</span>
               <span>{reminder.target_time}</span>
-              <span className="font-medium text-[11px]">{dayOfWeek}</span>
-            </div>
+              <span className="text-[11px] font-normal opacity-90">{dayOfWeek}</span>
+            </span>
 
-            {/* Repeat tag */}
-            {reminder.repeat && reminder.repeat !== 'なし' && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-bold bg-purple-950/70 text-purple-300 border border-purple-700/60">
-                <Repeat className="w-3 h-3" />
-                <span>{reminder.repeat}</span>
+            {/* Google Calendar Status Badge */}
+            {reminder.google_event_id ? (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold bg-blue-900/70 text-blue-200 border border-blue-400/50">
+                <CheckCircle2 className="w-3 h-3 text-emerald-400" />
+                <span>カレンダー登録済</span>
+              </span>
+            ) : null}
+
+            {isImportedFromCalendar && (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-900/60 text-amber-200 border border-amber-600/50">
+                <span>自動取込</span>
               </span>
             )}
 
-            {/* Snoozed tag */}
             {reminder.snoozed_until && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-xs font-bold bg-amber-950/80 text-amber-300 border border-amber-600/60 animate-pulse">
-                <span>💤 スヌーズ中 ({reminder.snoozed_until.split(' ')[1]})</span>
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-xs font-medium bg-purple-900/60 text-purple-200 border border-purple-500/50 animate-pulse">
+                <span>💤 スヌーズ中</span>
               </span>
             )}
           </div>
 
-          {/* Title */}
-          <h3 className="text-base sm:text-lg font-bold text-white tracking-wide leading-snug break-words mb-1.5">
+          {/* Title - Large font for legibility */}
+          <h4 className="text-base sm:text-lg font-bold text-white leading-snug break-words mb-1.5">
             {reminder.title}
-          </h3>
+          </h4>
 
-          {/* Sub info: Sound, Notices, Memo */}
-          <div className="space-y-1.5 text-xs text-gray-300">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-gray-400">
-              <span className="inline-flex items-center gap-1">
-                <span>🎵</span>
-                <span className="text-gray-200 font-medium truncate max-w-[180px]">{reminder.sound}</span>
-              </span>
-
-              {reminder.notices && reminder.notices !== 'なし' && (
-                <span className="inline-flex items-center gap-1 text-emerald-400 font-medium">
-                  <Bell className="w-3 h-3 text-emerald-400" />
-                  <span>事前通知: {reminder.notices}</span>
-                </span>
-              )}
-
-              <span>音量: {(reminder as any).volume !== undefined ? (reminder as any).volume : 70}%</span>
-            </div>
-
-            {/* Memo text */}
+          {/* Sub details: memo, repeat, notices */}
+          <div className="space-y-1 text-xs text-gray-300">
             {reminder.memo && (
-              <div className="flex items-start gap-1.5 text-gray-200 bg-black/20 p-2.5 rounded-xl border border-gray-700/40 mt-1">
+              <div className="flex items-start gap-1.5 text-gray-200 bg-black/15 p-2 rounded-lg">
                 <FileText className="w-3.5 h-3.5 text-gray-400 mt-0.5 shrink-0" />
                 <span className="whitespace-pre-line leading-relaxed break-words">{reminder.memo}</span>
               </div>
             )}
+
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-gray-300 pt-0.5">
+              <span className="inline-flex items-center gap-1">
+                <Repeat className="w-3 h-3 text-gray-400" />
+                <span>繰返: <strong className="text-gray-100">{reminder.repeat || 'なし'}</strong></span>
+              </span>
+
+              <span className="inline-flex items-center gap-1">
+                <Bell className="w-3 h-3 text-gray-400" />
+                <span>通知: <strong className="text-gray-100">{reminder.notices || 'なし'}</strong></span>
+              </span>
+            </div>
           </div>
         </div>
 
-        {/* Right Action Buttons */}
+        {/* Right Complete Button */}
         {!isSelectionMode && (
-          <div className="flex flex-col gap-2 shrink-0 self-center">
-            {/* Complete Button */}
+          <div className="flex flex-col gap-1.5 shrink-0 self-start">
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
                 onComplete(reminder);
               }}
-              className="flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 active:scale-95 text-white text-xs font-bold transition shadow-sm cursor-pointer border border-emerald-400/40"
+              className="flex items-center justify-center gap-1 px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 active:scale-95 text-white text-xs font-bold transition shadow-sm cursor-pointer"
               title="予定を完了にする"
             >
-              <Check className="w-3.5 h-3.5 stroke-[3]" />
+              <Check className="w-4 h-4 stroke-[3]" />
               <span>完了</span>
-            </button>
-
-            {/* Edit Button */}
-            <button
-              type="button"
-              onClick={(e) => {
-                e.stopPropagation();
-                onEdit(reminder);
-              }}
-              className="flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#2b6cb0] hover:bg-[#2c5282] active:scale-95 text-white text-xs font-bold transition shadow-sm cursor-pointer"
-              title="予定を編集"
-            >
-              <Edit3 className="w-3.5 h-3.5" />
-              <span>編集</span>
             </button>
           </div>
         )}
       </div>
 
+      {/* Card Action Bar: Edit / Duplicate / Delete */}
+      {!isSelectionMode && (
+        <div className="mt-3 pt-2.5 border-t border-gray-600/50 grid grid-cols-3 gap-1.5">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onEdit(reminder);
+            }}
+            className="flex items-center justify-center gap-1 py-2 px-2 rounded-xl bg-[#2b6cb0] hover:bg-[#2c5282] active:scale-95 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+            title="予定を編集"
+          >
+            <Edit3 className="w-3.5 h-3.5 shrink-0" />
+            <span>編集</span>
+          </button>
+
+          {onDuplicate ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDuplicate(reminder);
+              }}
+              className="flex items-center justify-center gap-1 py-2 px-2 rounded-xl bg-teal-700 hover:bg-teal-600 active:scale-95 text-white text-xs font-bold transition shadow-xs cursor-pointer"
+              title="この予定を複製して新しい予定を作成"
+            >
+              <Copy className="w-3.5 h-3.5 shrink-0" />
+              <span>複製</span>
+            </button>
+          ) : (
+            <div />
+          )}
+
+          {onDelete ? (
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete(reminder);
+              }}
+              className="flex items-center justify-center gap-1 py-2 px-2 rounded-xl bg-red-900/80 hover:bg-red-700 active:scale-95 text-red-100 hover:text-white border border-red-700/60 text-xs font-bold transition shadow-xs cursor-pointer"
+              title="この予定を削除"
+            >
+              <Trash2 className="w-3.5 h-3.5 shrink-0" />
+              <span>削除</span>
+            </button>
+          ) : (
+            <div />
+          )}
+        </div>
+      )}
+
       {/* Selective Google Calendar Export Action Bar (Per-Card) */}
       {!isSelectionMode && handlePush && (
-        <div className="mt-3 pt-2.5 border-t border-gray-600/50 flex flex-wrap items-center justify-between gap-2">
+        <div className="mt-2.5 pt-2.5 border-t border-gray-600/40 flex flex-wrap items-center justify-between gap-2">
           {reminder.google_event_id ? (
             <div className="flex items-center gap-2 w-full justify-between">
               <div className="flex items-center gap-1.5 text-xs text-blue-300 font-medium">
