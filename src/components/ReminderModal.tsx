@@ -11,6 +11,7 @@ interface ReminderModalProps {
   onClose: () => void;
   onSave: (reminder: ReminderItem) => Promise<void>;
   targetItem: ReminderItem | null;
+  duplicateSource?: ReminderItem | null;
   user?: User | null;
   onGoogleSignIn?: () => Promise<any>;
   customSounds?: { name: string; url: string }[];
@@ -24,6 +25,7 @@ export const ReminderModal: React.FC<ReminderModalProps> = ({
   onClose,
   onSave,
   targetItem,
+  duplicateSource = null,
   customSounds = [],
   onAddCustomSounds,
   onDeleteCustomSound,
@@ -80,22 +82,23 @@ export const ReminderModal: React.FC<ReminderModalProps> = ({
     }
 
     const currentNow = new Date();
+    const sourceItem = targetItem || duplicateSource;
 
-    if (targetItem) {
-      setTitle(targetItem.title || '');
-      setMemo(targetItem.memo || '');
-      setSyncWithGoogle(!!targetItem.google_event_id);
-      const currentSound = targetItem.sound || PRESET_SOUNDS[0].name;
+    if (sourceItem) {
+      setTitle(sourceItem.title || '');
+      setMemo(sourceItem.memo || '');
+      setSyncWithGoogle(targetItem ? !!targetItem.google_event_id : false);
+      const currentSound = sourceItem.sound || PRESET_SOUNDS[0].name;
       setSound(currentSound);
       const matched = customSounds.find((cs) => cs.name === currentSound);
-      setCustomSoundUrl(matched ? matched.url : targetItem.custom_sound_url);
-      setCustomSoundName(matched ? matched.name : targetItem.custom_sound_name);
-      setVolume((targetItem as any)?.volume !== undefined ? (targetItem as any).volume : 70);
-      setSnoozeMin(targetItem.snooze_min ? targetItem.snooze_min.toString() : '5');
-      setDurationSec(targetItem.duration !== undefined ? targetItem.duration.toString() : '5');
+      setCustomSoundUrl(matched ? matched.url : sourceItem.custom_sound_url);
+      setCustomSoundName(matched ? matched.name : sourceItem.custom_sound_name);
+      setVolume((sourceItem as any)?.volume !== undefined ? (sourceItem as any).volume : 70);
+      setSnoozeMin(sourceItem.snooze_min ? sourceItem.snooze_min.toString() : '5');
+      setDurationSec(sourceItem.duration !== undefined ? sourceItem.duration.toString() : '5');
 
-      if (targetItem.target_time) {
-        const [dPart, tPart] = targetItem.target_time.split(' ');
+      if (sourceItem.target_time) {
+        const [dPart, tPart] = sourceItem.target_time.split(' ');
         if (dPart && tPart) {
           const [y, m, d] = dPart.split('-');
           const [h, mi] = tPart.split(':');
@@ -107,21 +110,21 @@ export const ReminderModal: React.FC<ReminderModalProps> = ({
         }
       }
 
-      if (targetItem.repeat) {
-        if (targetItem.repeat.includes('日おき')) {
+      if (sourceItem.repeat) {
+        if (sourceItem.repeat.includes('日おき')) {
           setRepeatType('〇日おき');
-          setIntervalDays(targetItem.repeat.replace('日おき', '').trim() || '2');
+          setIntervalDays(sourceItem.repeat.replace('日おき', '').trim() || '2');
         } else {
-          setRepeatType(targetItem.repeat);
+          setRepeatType(sourceItem.repeat);
         }
       } else {
         setRepeatType('なし');
       }
 
       // Parse notices
-      if (targetItem.notices && targetItem.notices !== 'なし') {
+      if (sourceItem.notices && sourceItem.notices !== 'なし') {
         const parsedList: NoticeOption[] = [];
-        const parts = targetItem.notices.split(',');
+        const parts = sourceItem.notices.split(',');
         parts.forEach((p, idx) => {
           const trimmed = p.trim();
           for (const u of ['分前', '時間前', '日前', '週間前'] as const) {
@@ -162,7 +165,7 @@ export const ReminderModal: React.FC<ReminderModalProps> = ({
       setHour(padZero(currentNow.getHours()));
       setMinute(padZero(currentNow.getMinutes()));
     }
-  }, [isOpen, targetItem]);
+  }, [isOpen, targetItem, duplicateSource]);
 
   if (!isOpen) return null;
 
@@ -345,9 +348,9 @@ export const ReminderModal: React.FC<ReminderModalProps> = ({
         {/* Modal Header */}
         <div className="bg-[#1a202c] px-5 py-3.5 flex items-center justify-between border-b border-gray-700/70 shrink-0">
           <div className="flex items-center gap-2">
-            <span className="text-xl">{targetItem ? '✏️' : '🔔'}</span>
+            <span className="text-xl">{targetItem ? '✏️' : duplicateSource ? '📋' : '🔔'}</span>
             <h3 className="font-bold text-base tracking-wide text-white">
-              {targetItem ? 'リマインダー編集' : 'リマインダー作成'}
+              {targetItem ? 'リマインダー編集' : duplicateSource ? 'リマインダー複製' : 'リマインダー作成'}
             </h3>
           </div>
           <button
@@ -365,6 +368,11 @@ export const ReminderModal: React.FC<ReminderModalProps> = ({
           onSubmit={handleSubmit}
           className="flex-1 overflow-y-auto px-3.5 py-3 space-y-2.5 text-sm"
         >
+          {!targetItem && duplicateSource && (
+            <div className="px-3 py-1.5 rounded-xl bg-teal-950/60 border border-teal-600/50 text-[11px] text-teal-200 font-bold">
+              📋 元の予定をコピーしました。必要に応じて日時などを変更して保存してください。
+            </div>
+          )}
           {/* Title Input */}
           <div>
             <input
