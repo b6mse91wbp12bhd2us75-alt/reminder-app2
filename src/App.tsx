@@ -48,6 +48,7 @@ export default function App() {
   // Modals state
   const [isReminderModalOpen, setIsReminderModalOpen] = useState(false);
   const [editingItem, setEditingItem] = useState<ReminderItem | null>(null);
+  const [duplicateSource, setDuplicateSource] = useState<ReminderItem | null>(null);
   const [isEditingFromCompleted, setIsEditingFromCompleted] = useState(false);
   const [isPhoneModalOpen, setIsPhoneModalOpen] = useState(false);
   const [activeAlarm, setActiveAlarm] = useState<TriggeredAlarm | null>(null);
@@ -498,6 +499,14 @@ export default function App() {
     showToast(`↩️ 「${item.title}」を予定表に戻しました`);
   };
 
+  // Duplicate reminder: open modal pre-filled as a new reminder
+  const handleDuplicateReminder = (item: ReminderItem) => {
+    setEditingItem(null);
+    setDuplicateSource(item);
+    setIsEditingFromCompleted(false);
+    setIsReminderModalOpen(true);
+  };
+
   // Delete reminder permanently (including repeating schedules) with direct Yes/No confirmation
   const handleDeleteReminder = (item: ReminderItem) => {
     const isRepeating = Boolean(item.repeat && item.repeat !== 'なし');
@@ -512,17 +521,21 @@ export default function App() {
       cancelLabel: 'いいえ',
       onConfirm: async () => {
         await cancelNativeReminder(item.id);
-        if (isEditingFromCompleted) {
+        const inReminders = reminders.some((r) => r.id === item.id);
+        const inCompleted = completed.some((c) => c.id === item.id);
+        if (inReminders || !isEditingFromCompleted) {
+          const nextReminders = reminders.filter((r) => r.id !== item.id);
+          updateRemindersState(nextReminders);
+        }
+        if (inCompleted || isEditingFromCompleted) {
           const nextCompleted = completed.filter((c) => c.id !== item.id);
           updateCompletedState(nextCompleted);
           setIsEditingFromCompleted(false);
-        } else {
-          const nextReminders = reminders.filter((r) => r.id !== item.id);
-          updateRemindersState(nextReminders);
         }
         setConfirmDialog((prev) => ({ ...prev, isOpen: false }));
         setIsReminderModalOpen(false);
         setEditingItem(null);
+        setDuplicateSource(null);
         showToast(`🗑️ 「${item.title}」を削除しました`);
       },
     });
@@ -729,9 +742,12 @@ export default function App() {
                           category="past"
                           onEdit={(r) => {
                             setEditingItem(r);
+                            setDuplicateSource(null);
                             setIsEditingFromCompleted(false);
                             setIsReminderModalOpen(true);
                           }}
+                          onDuplicate={handleDuplicateReminder}
+                          onDelete={handleDeleteReminder}
                           onComplete={handleCompleteReminder}
                           onPushToCalendar={handlePushToGoogleCalendar}
                           onUnlinkCalendar={handleUnlinkCalendar}
@@ -759,9 +775,12 @@ export default function App() {
                           category="today"
                           onEdit={(r) => {
                             setEditingItem(r);
+                            setDuplicateSource(null);
                             setIsEditingFromCompleted(false);
                             setIsReminderModalOpen(true);
                           }}
+                          onDuplicate={handleDuplicateReminder}
+                          onDelete={handleDeleteReminder}
                           onComplete={handleCompleteReminder}
                           onPushToCalendar={handlePushToGoogleCalendar}
                           onUnlinkCalendar={handleUnlinkCalendar}
@@ -789,9 +808,12 @@ export default function App() {
                           category="future"
                           onEdit={(r) => {
                             setEditingItem(r);
+                            setDuplicateSource(null);
                             setIsEditingFromCompleted(false);
                             setIsReminderModalOpen(true);
                           }}
+                          onDuplicate={handleDuplicateReminder}
+                          onDelete={handleDeleteReminder}
                           onComplete={handleCompleteReminder}
                           onPushToCalendar={handlePushToGoogleCalendar}
                           onUnlinkCalendar={handleUnlinkCalendar}
@@ -842,8 +864,10 @@ export default function App() {
                     item={item}
                     onRestore={handleRestoreReminder}
                     onDelete={handleDeleteCompleted}
+                    onDuplicate={handleDuplicateReminder}
                     onEdit={(r) => {
                       setEditingItem(r);
+                      setDuplicateSource(null);
                       setIsEditingFromCompleted(true);
                       setIsReminderModalOpen(true);
                     }}
@@ -861,6 +885,7 @@ export default function App() {
               type="button"
               onClick={() => {
                 setEditingItem(null);
+                setDuplicateSource(null);
                 setIsEditingFromCompleted(false);
                 setIsReminderModalOpen(true);
               }}
@@ -886,10 +911,12 @@ export default function App() {
         onClose={() => {
           setIsReminderModalOpen(false);
           setEditingItem(null);
+          setDuplicateSource(null);
           setIsEditingFromCompleted(false);
         }}
         onSave={handleSaveReminder}
         targetItem={editingItem}
+        duplicateSource={duplicateSource}
         customSounds={customSounds}
         onAddCustomSounds={handleAddCustomSounds}
         onDeleteCustomSound={handleDeleteCustomSound}
